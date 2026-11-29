@@ -294,6 +294,10 @@ export class VoucherRepository {
       this.audit(auditEvent)
       return row
     } catch (error) {
+      if (error.code === '23505' && error.constraint === 'uq_vouchers_name_ci')
+        throw new AppError(409, 'DUPLICATE_NAME', 'Tên chương trình khuyến mãi đã tồn tại.', {
+          name: 'Vui lòng dùng tên khác.',
+        })
       if (error.code === '23505')
         throw new AppError(409, 'DUPLICATE_CODE', 'Mã voucher đã tồn tại.', {
           code: 'Vui lòng dùng mã khác.',
