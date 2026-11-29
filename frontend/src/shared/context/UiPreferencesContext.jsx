@@ -1165,6 +1165,7 @@ const messages = {
     'Start Date': 'Ngày bắt đầu',
     'End Date': 'Ngày kết thúc',
     'Usage Limit': 'Giới hạn sử dụng',
+    'Remaining Uses': 'Lượt còn lại',
     uses: 'lượt',
     'Expired vouchers cannot be reactivated': 'Voucher đã hết hạn, không thể kích hoạt lại',
     'This voucher has expired and is available in view-only mode.':

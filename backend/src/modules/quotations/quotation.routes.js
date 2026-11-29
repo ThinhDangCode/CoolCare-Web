@@ -4,48 +4,11 @@ import { authenticate, requireRole } from '../../middleware/authenticate.js'
 import { asyncHandler, AppError, validateUuid } from '../../utils.js'
 import { withTransaction } from '../../config/database.js'
 import { ensureDefaultQuotation } from './auto-quotation.js'
+import { checkQuotationInput, assertBookingQuotationTotal } from './quotation-pricing.js'
 
 const router = Router()
 router.use(authenticate, requireRole('CUSTOMER'))
 const fail = (code, message, status = 409) => { throw new AppError(status, code, message) }
-const money = (value) => Number(value)
-
-function checkInput(body, type) {
-  if (!body || !Array.isArray(body.items) || !body.items.length || body.items.length > 40) {
-    fail('INVALID_QUOTATION_ITEMS', 'Báo giá phải có 1–40 hạng mục.', 422)
-  }
-  if (type === 'ADDITIONAL' && (!body.issueDescription || !String(body.issueDescription).trim())) {
-    fail('ADDITIONAL_REASON_REQUIRED', 'Cần nêu lý do báo giá bổ sung.', 422)
-  }
-  let labor = 0
-  let service = 0
-  const items = body.items.map((raw) => {
-    const description = String(raw.description ?? '').trim()
-    const quantity = money(raw.quantity)
-    const unitPrice = money(raw.unitPrice)
-    const discount = money(raw.discountAmount ?? 0)
-    const itemType = raw.itemType
-    if (!['LABOR', 'SERVICE'].includes(itemType) || !description || description.length > 500 ||
-        !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0 ||
-        !Number.isFinite(discount) || discount !== 0 ||
-        (itemType === 'SERVICE' && !raw.serviceId) || (itemType === 'LABOR' && raw.serviceId)) {
-      fail('INVALID_QUOTATION_ITEM', 'Hạng mục báo giá không hợp lệ.', 422)
-    }
-    if (raw.serviceId) validateUuid(raw.serviceId)
-    const total = Math.round(quantity * unitPrice * 100) / 100
-    if (itemType === 'LABOR') labor += total - discount
-    else service += total - discount
-    return { itemType, description, quantity, unitPrice, discount, total, serviceId: raw.serviceId ?? null, unit: String(raw.unit || 'lần').slice(0, 20) }
-  })
-  const subtotal = Math.round((labor + service) * 100) / 100
-  // Existing SQL supports SERVICE and LABOR only. Do not invent a PART item type.
-  const partsAmount = money(body.partsAmount ?? 0)
-  if (!Number.isFinite(partsAmount) || partsAmount !== 0) {
-    fail('INVALID_PARTS_AMOUNT', 'Bản này chưa hỗ trợ chi tiết vật tư; không thể lưu tiền vật tư không có hạng mục.', 422)
-  }
-  return { items, subtotal, partsAmount, laborAmount: subtotal - partsAmount, note: String(body.note ?? '').slice(0, 2000), issueDescription: type === 'ADDITIONAL' ? String(body.issueDescription).trim() : null }
-}
-
 async function technicianBooking(db, userId, bookingId) {
   await assertTechnicianNotPenaltyLocked(userId, db)
   const result = await db.query(`SELECT b.id,b.status,bt.technician_id,cp.user_id AS customer_user_id
@@ -78,7 +41,7 @@ router.post('/bookings/:bookingId', asyncHandler(async (req, res) => {
   const bookingId = validateUuid(req.params.bookingId)
   const type = req.body?.type === 'ADDITIONAL' ? 'ADDITIONAL' : req.body?.type === 'INITIAL' ? 'INITIAL' : null
   if (!type) fail('INVALID_QUOTATION_TYPE', 'Loại báo giá không hợp lệ.', 422)
-  const input = checkInput(req.body, type)
+  const input = checkQuotationInput(req.body, type)
   const quote = await withTransaction(async (db) => {
     const job = await technicianBooking(db, req.auth.userId, bookingId)
     if (!['ACCEPTED', 'IN_PROGRESS', 'QUOTATION_ACCEPTED', 'QUOTATION_REJECTED'].includes(job.status)) {
@@ -101,6 +64,7 @@ router.post('/bookings/:bookingId', asyncHandler(async (req, res) => {
     if (type === 'ADDITIONAL' && !existing.some(q => q.quotation_type === 'INITIAL' && q.status === 'ACCEPTED')) {
       fail('INITIAL_APPROVAL_REQUIRED', 'Cần duyệt báo giá ban đầu trước khi báo giá bổ sung.')
     }
+    assertBookingQuotationTotal(existing, input)
     const number = type === 'INITIAL' ? 1 : Math.max(1, ...existing.map(q => Number(q.quotation_number))) + 1
     const row = (await db.query(`INSERT INTO quotations
       (booking_id,technician_id,quotation_number,quotation_type,issue_description,labor_amount,parts_amount,subtotal,discount_amount,total_amount,status,note)
