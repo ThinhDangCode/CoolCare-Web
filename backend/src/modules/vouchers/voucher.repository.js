@@ -175,7 +175,11 @@ export class VoucherRepository {
       const order =
         filters.sort === 'OLDEST' ? 'v.created_at ASC,v.id ASC' : 'v.created_at DESC,v.id DESC'
       const rows = await client.query(
-        `SELECT v.*,(SELECT count(*)::int FROM voucher_usages vu WHERE vu.voucher_id=v.id AND vu.status='USED') used_count FROM (SELECT vouchers.*,ROW_NUMBER() OVER(ORDER BY created_at ASC,id ASC)::int voucher_number FROM vouchers) v${where} ORDER BY ${order} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        `SELECT v.*,
+                (SELECT count(*)::int FROM voucher_usages vu WHERE vu.voucher_id=v.id AND vu.status='USED') used_count,
+                (SELECT count(*)::int FROM voucher_usages vu WHERE vu.voucher_id=v.id AND vu.status IN ('RESERVED','USED')) allocated_count
+         FROM (SELECT vouchers.*,ROW_NUMBER() OVER(ORDER BY created_at ASC,id ASC)::int voucher_number FROM vouchers) v${where}
+         ORDER BY ${order} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
         [...values, filters.limit, (filters.page - 1) * filters.limit]
       )
       return {

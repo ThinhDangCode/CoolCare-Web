@@ -1,6 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { AppError, validateUuid } from '../../utils.js'
 
+export const TOPUP_TIMEOUT_MS = 15 * 60_000
+export const topupExpired = (row, now = Date.now()) =>
+  new Date(row.created_at).getTime() + TOPUP_TIMEOUT_MS <= now
+
 export const walletError = (code, message, status = 409) => { throw new AppError(status, code, message) }
 export const hmac = (secret, message, algorithm = 'sha256') => createHmac(algorithm, secret).update(message).digest('hex')
 export const secureSame = (left, right) => typeof left === 'string' && typeof right === 'string' &&
@@ -18,7 +22,9 @@ export function validatedTopup(body) {
   if (!['VNPAY', 'ZALOPAY'].includes(body?.method)) {
     walletError('INVALID_TOPUP_METHOD', 'Choose VNPay or ZaloPay.', 422)
   }
-  return { amount, method: body.method, key: validateUuid(body?.idempotencyKey) }
+  return { amount, method: body.method, key: validateUuid(body?.idempotencyKey),
+    ...(body?.acknowledgedTopupId != null ? { acknowledgedTopupId: validateUuid(body.acknowledgedTopupId) } : {}),
+  }
 }
 export const safeHttps = value => {
   let url

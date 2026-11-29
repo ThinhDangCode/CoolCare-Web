@@ -2,8 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { remainingPointsSql } from '../technicians/technician.points.js'
 import { pool, withTransaction } from '../../config/database.js'
-import { validateUuid } from '../../utils.js'
-import { walletError } from './wallet.domain.js'
+import { AppError, validateUuid } from '../../utils.js'
+import { walletError, topupExpired, TOPUP_TIMEOUT_MS } from './wallet.domain.js'
 import { DEBT_WARNING_VND, DEBT_DEMOTION_VND, DEBT_BLOCK_VND, debtFromBalance, debtTier } from './debt-policy.js'
 
 const TOPUP_STATUSES = [
@@ -384,9 +384,13 @@ export class TechnicianWalletRepository {
     }
   }
 
-  async create(userId, { amount, method, key }) {
+  async create(userId, { amount, method, key, acknowledgedTopupId }) {
     return this.transaction(async db => {
       const owner = await this.owner(userId, db)
+
+      // Serialize creation before reading idempotency/active state. Do not lock
+      // top-up rows while holding the account lock: settle locks in the other order.
+      await db.query('SELECT id FROM technician_accounts WHERE id=$1 FOR UPDATE', [owner.account_id])
 
       const priorResult = await db.query(
         `
@@ -401,7 +405,6 @@ export class TechnicianWalletRepository {
 
         WHERE t.idempotency_key = $1
 
-        FOR UPDATE OF t
         `,
         [key],
       )
@@ -424,14 +427,34 @@ export class TechnicianWalletRepository {
         return normalizeTopup(prior)
       }
 
-      // Serialize top-up creation for this technician and prevent two live QR
-      // orders from collecting money at the same time. A retry with the same
-      // idempotency key was handled above.
-      await db.query('SELECT id FROM technician_accounts WHERE id=$1 FOR UPDATE', [owner.account_id])
-      const active = await db.query(`SELECT id FROM technician_topups
-        WHERE technician_id=$1 AND payment_status IN (0,1) LIMIT 1`, [owner.technician_id])
-      if (active.rowCount) walletError('TOPUP_ALREADY_ACTIVE',
-        'A previous top-up is still being verified. Wait for it to close before creating a new one.', 409)
+      // Acknowledgement is tied to the latest owned top-up, not a blanket bypass.
+      // Old uncertain attempts remain open for callbacks and scheduled reconciliation.
+      if (acknowledgedTopupId) {
+        const { rows: [acknowledged] } = await db.query(`SELECT id, payment_status, created_at
+          FROM technician_topups WHERE id=$1 AND technician_id=$2`,
+          [acknowledgedTopupId, owner.technician_id])
+        if (!acknowledged) {
+          walletError('TOPUP_ACK_INVALID', 'Giao dịch xác nhận không hợp lệ.', 409)
+        }
+        if (normalizeTopup(acknowledged).payment_status === 'SUCCESS') {
+          walletError('TOPUP_PREVIOUS_SETTLED', 'Giao dịch cũ đã thành công. Vui lòng kiểm tra lại số dư trước khi nạp.', 409)
+        }
+      }
+      const { rows: [active] } = await db.query(`SELECT t.id, t.amount, t.created_at, pm.code AS method,
+          (t.created_at <= clock_timestamp() - INTERVAL '15 minutes') AS expired
+        FROM technician_topups t JOIN payment_methods pm ON pm.id=t.payment_method_id
+        WHERE t.technician_id=$1 AND t.payment_status IN (0,1)
+        ORDER BY t.created_at DESC, t.id DESC LIMIT 1`, [owner.technician_id])
+      if (active && acknowledgedTopupId !== active.id) {
+        const details = {
+          topupId: active.id, amount: String(active.amount), method: active.method,
+          expiresAt: new Date(new Date(active.created_at).getTime() + TOPUP_TIMEOUT_MS).toISOString(),
+        }
+        throw new AppError(409, active.expired ? 'TOPUP_EXPIRED_UNVERIFIED' : 'TOPUP_ALREADY_ACTIVE',
+          active.expired
+            ? 'Giao dịch cũ đã hết 15 phút nhưng chưa xác minh được. Xác nhận trước khi tạo lượt nạp độc lập mới.'
+            : 'Giao dịch cũ chưa xác minh được. Xác nhận nếu muốn tạo lượt nạp độc lập mới.', details)
+      }
 
       const methodResult = await db.query(
         `
@@ -483,7 +506,7 @@ export class TechnicianWalletRepository {
           $6,
           $7,
           0,
-          CURRENT_TIMESTAMP
+          clock_timestamp()
         )
         RETURNING *, $8::text AS method
         `,
@@ -556,7 +579,7 @@ export class TechnicianWalletRepository {
         )
       }
 
-      if (normalizeTopup(row).payment_status === 'PENDING') {
+      if (normalizeTopup(row).payment_status === 'PENDING' && !topupExpired(row)) {
         await db.query(
           `
           UPDATE technician_topups
@@ -635,6 +658,7 @@ export class TechnicianWalletRepository {
 
   async failVerified(id, provider, reason, finalStatus = 'FAILED') {
     if (!['FAILED', 'CANCELLED'].includes(finalStatus)) throw new Error('Invalid verified top-up closure status')
+    if (!reason || !String(reason).trim()) return false
     return this.transaction(async db => {
       const result = await db.query(
         `
@@ -681,7 +705,7 @@ export class TechnicianWalletRepository {
         `,
         [
           id,
-          String(reason ?? 'PROVIDER_VERIFIED_FAILED').slice(0, 150),
+          String(reason).trim().slice(0, 150),
           finalStatus === 'CANCELLED' ? 4 : 3,
         ],
       )

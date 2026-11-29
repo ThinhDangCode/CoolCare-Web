@@ -600,6 +600,7 @@ export function VouchersPage() {
                 <div><dt>{t('Min Order Amount')}</dt><dd>{money(detail.minimum_order_amount)}</dd></div>
                 <div><dt>{t('Max Discount Cap')}</dt><dd>{detail.maximum_discount ? money(detail.maximum_discount) : '—'}</dd></div>
                 <div><dt>{t('Usage Limit')}</dt><dd>{detail.usage_limit ?? t('Unlimited')}</dd></div>
+                <div><dt>{t('Remaining Uses')}</dt><dd>{detail.usage_limit == null ? t('Unlimited') : Math.max(0, Number(detail.usage_limit) - Number(detail.allocated_count ?? detail.usage_count ?? 0))}</dd></div>
                 <div><dt>{t('Start Date')}</dt><dd>{date(detail.start_at)}</dd></div>
                 <div><dt>{t('End Date')}</dt><dd>{date(detail.end_at)}</dd></div>
               </dl>

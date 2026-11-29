@@ -116,7 +116,7 @@ export class PaymentsRepository {
            FROM quotations q WHERE q.booking_id = b.id AND q.status = 'ACCEPTED'
          ) pricing
          CROSS JOIN LATERAL (
-           SELECT SUM(qi.total_price) AS total_price
+           SELECT COALESCE(SUM(qi.total_price), 0) AS total_price
            FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id
            WHERE q.booking_id = b.id AND q.status = 'ACCEPTED'
          ) lines

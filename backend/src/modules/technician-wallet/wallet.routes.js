@@ -1,7 +1,7 @@
 
 import { Router } from 'express'
 import { authenticate, requireRole } from '../../middleware/authenticate.js'
-import { asyncHandler, validateUuid } from '../../utils.js'
+import { AppError, asyncHandler, validateUuid } from '../../utils.js'
 import { TechnicianWalletRepository } from './wallet.repository.js'
 import { reconcileTopup } from './topup-expiry.worker.js'
 import {
@@ -15,6 +15,8 @@ import {
   requireGateway,
   safeHttps,
   walletError,
+  TOPUP_TIMEOUT_MS,
+  topupExpired,
 } from './wallet.domain.js'
 
 // Wallet callbacks use their own endpoints, not customer payment endpoints.
@@ -124,9 +126,30 @@ const checkoutResponse = (topup, checkout = null) => ({
   amount: topup.amount,
   method: topup.method,
   status: topup.payment_status,
-  ...(topup.created_at ? { expiresAt: new Date(new Date(topup.created_at).getTime() + 15 * 60_000).toISOString() } : {}),
+  ...(topup.created_at ? { expiresAt: new Date(new Date(topup.created_at).getTime() + TOPUP_TIMEOUT_MS).toISOString() } : {}),
   ...(checkout ? { checkout } : {}),
 })
+
+// Reconcile the blocking order immediately, without making a second checkout
+// request in the same HTTP call (mobile has a 15-second request timeout).
+export async function createTopupWithRecovery(repository, userId, input, reconcile = reconcileTopup) {
+  try { return await repository.create(userId, input) }
+  catch (error) {
+    if (!['TOPUP_ALREADY_ACTIVE', 'TOPUP_EXPIRED_UNVERIFIED'].includes(error.code) || !error.details?.topupId) throw error
+    const old = await repository.getOwned(userId, error.details.topupId)
+    const current = await reconcile(old.id, { repository })
+    if (current?.payment_status === 'SUCCESS') {
+      walletError('TOPUP_PREVIOUS_SETTLED', 'Giao dịch cũ đã thành công. Vui lòng kiểm tra lại số dư trước khi nạp.', 409)
+    }
+    if (['FAILED', 'CANCELLED'].includes(current?.payment_status)) {
+      walletError('TOPUP_PREVIOUS_CLOSED', 'Giao dịch cũ đã đóng. Bạn có thể nạp lại ngay.', 409)
+    }
+    // The query may have crossed the deadline. Re-evaluate it now.
+    if (topupExpired(current ?? old)) throw new AppError(409, 'TOPUP_EXPIRED_UNVERIFIED',
+      'Giao dịch cũ đã hết 15 phút nhưng chưa xác minh được. Xác nhận trước khi tạo lượt nạp độc lập mới.', error.details)
+    throw error
+  }
+}
 
 export function createTechnicianWalletRouter(
   repository = new TechnicianWalletRepository(),
@@ -222,17 +245,13 @@ export function createTechnicianWalletRouter(
   router.get(
     '/topups/:id',
     asyncHandler(async (req, res) => {
-      let topup = await repository.getOwned(
+      const topup = await repository.getOwned(
         req.auth.userId,
         req.params.id,
       )
 
-      // Preserve the existing ZaloPay refresh behavior. VNPay is queried by
-      // the one-minute expiry worker to avoid hammering querydr every 8 seconds.
-      if (topup.method === 'ZALOPAY' &&
-          ['PENDING', 'PROCESSING'].includes(topup.payment_status)) {
-        topup = await reconcileTopup(topup.id, { repository })
-      }
+      // GET is a cheap local read. Explicit reconciliation and the worker
+      // query both providers without making mobile polling hit the gateway.
 
       res
         .set('Cache-Control', 'no-store')
@@ -270,10 +289,7 @@ export function createTechnicianWalletRouter(
         zalopayCallbackUrl()
       }
 
-      const row = await repository.create(
-        req.auth.userId,
-        input,
-      )
+      const row = await createTopupWithRecovery(repository, req.auth.userId, input)
 
       if (row.payment_status === 'SUCCESS') {
         return res.json({
@@ -290,6 +306,12 @@ export function createTechnicianWalletRouter(
           'This top-up is closed. Create a new request.',
           409,
         )
+      }
+
+      // Replaying a key must never create a fresh gateway order for an expired UUID.
+      if (topupExpired(row)) {
+        const current = await reconcileTopup(row.id, { repository })
+        return res.status(202).json({ data: checkoutResponse(current ?? row) })
       }
 
       // VNPay checkout
@@ -312,7 +334,7 @@ export function createTechnicianWalletRouter(
           vnp_ExpireDate: vnClock(
             new Date(
               new Date(row.created_at).getTime() +
-                15 * 60000,
+                TOPUP_TIMEOUT_MS,
             ),
           ),
         }
@@ -332,37 +354,36 @@ export function createTechnicianWalletRouter(
           data: checkoutResponse(row, {
             url,
             qrData: url,
-            expiresInSeconds: 900,
+            expiresInSeconds: Math.max(0, Math.floor((new Date(row.created_at).getTime() + TOPUP_TIMEOUT_MS - Date.now()) / 1000)),
           }),
         })
       }
 
-      // ZaloPay checkout
-      // A stable order ID is derived from the top-up UUID.
-      // Never generate a second order for an uncertain payment.
+      // A stable order ID is derived from the top-up UUID. Never initiate twice.
       if (row.payment_status !== 'PENDING') {
-        walletError(
-          'TOPUP_PROCESSING',
-          'Payment initiation was already attempted. Check its status or reconcile before retry.',
-          409,
-        )
+        return res.status(202).json({ data: checkoutResponse(row) })
       }
 
-      const locked = await repository.markProcessing(
-        row.id,
-      )
-
-      if (!locked) {
-        walletError(
-          'TOPUP_PROCESSING',
-          'Another request already initiated this payment.',
-          409,
-        )
-      }
-
+      // Validate create configuration before committing to PROCESSING.
+      const url = safeHttps(requireGateway('ZALOPAY_CREATE_URL'))
       const order = zaloOrderId(row)
       const appId = requireGateway('ZALOPAY_APP_ID')
+      const callbackUrl = zalopayCallbackUrl()
+      const key1 = requireGateway('ZALOPAY_KEY1')
+      if (new Date(row.created_at).getTime() + TOPUP_TIMEOUT_MS - Date.now() < 300_000) {
+        return res.status(202).json({ data: checkoutResponse(row) })
+      }
+      const locked = await repository.markProcessing(row.id)
+      if (!locked) {
+        const current = await repository.getOwned(req.auth.userId, row.id)
+        return res.status(202).json({ data: checkoutResponse(current) })
+      }
       const appTime = Date.now()
+      const expiresInSeconds = Math.min(900, Math.floor((new Date(row.created_at).getTime() + TOPUP_TIMEOUT_MS - appTime) / 1000))
+      // ZaloPay requires at least 300 seconds. Never extend an old local deadline.
+      if (expiresInSeconds < 300) {
+        return res.status(202).json({ data: checkoutResponse({ ...row, payment_status: 'PROCESSING' }) })
+      }
 
       const embed = JSON.stringify({
         topup_id: row.id,
@@ -374,13 +395,14 @@ export function createTechnicianWalletRouter(
         app_id: Number(appId),
         app_user: 'coolcare_topup',
         app_time: appTime,
+        expire_duration_seconds: expiresInSeconds,
         amount: Number(row.amount),
         app_trans_id: order,
         embed_data: embed,
         bank_code: '',
         item: '[]',
         description: `CoolCare Topup ${row.topup_code}`,
-        callback_url: zalopayCallbackUrl(),
+        callback_url: callbackUrl,
       }
 
       const macData = [
@@ -394,7 +416,7 @@ export function createTechnicianWalletRouter(
 ].join('|')
 
 requestData.mac = hmac(
-  requireGateway('ZALOPAY_KEY1'),
+  key1,
   macData,
 )
 
@@ -402,9 +424,7 @@ requestData.mac = hmac(
 
       try {
         const response = await fetch(
-          safeHttps(
-            requireGateway('ZALOPAY_CREATE_URL'),
-          ),
+          url,
           {
             method: 'POST',
             headers: {
@@ -419,7 +439,8 @@ requestData.mac = hmac(
                 ],
               ),
             ),
-            signal: AbortSignal.timeout(15000),
+            signal: AbortSignal.timeout(10_000),
+            redirect: 'error',
           },
         )
 
@@ -470,11 +491,11 @@ requestData.mac = hmac(
           ? gateway.qr_code.trim()
           : null
 
-      const url = zaloCheckoutUrl(
+      const checkoutUrl = zaloCheckoutUrl(
         gateway.order_url,
       )
 
-      if (!qr && !url) {
+      if (!qr && !checkoutUrl) {
         gatewayLog('ZALOPAY_NO_CHECKOUT', {
           returnCode: gateway?.return_code,
           hasQrCode: Boolean(gateway?.qr_code),
@@ -496,9 +517,9 @@ requestData.mac = hmac(
             payment_status: 'PROCESSING',
           },
           {
-            qrData: qr ?? url,
-            url,
-            expiresInSeconds: 900,
+            qrData: qr ?? checkoutUrl,
+            url: checkoutUrl,
+            expiresInSeconds,
           },
         ),
       })
@@ -514,7 +535,6 @@ requestData.mac = hmac(
       )
 
       if (
-        topup.method !== 'ZALOPAY' ||
         !['PENDING', 'PROCESSING'].includes(
           topup.payment_status,
         )
@@ -617,15 +637,12 @@ export function createTechnicianWalletCallbackRouter(
         })
       }
 
-      if (
-        ['FAILED', 'CANCELLED'].includes(
-          row.payment_status,
-        )
-      ) {
-        return res.json({
-          RspCode: '02',
-          Message: 'Already closed',
-        })
+      if (['FAILED', 'CANCELLED'].includes(row.payment_status)) {
+        if (params.vnp_ResponseCode === '00' && params.vnp_TransactionStatus === '00') {
+          console.error('Verified VNPay success for closed top-up; manual reconciliation required', { id })
+          return res.json({ RspCode: '99', Message: 'Payment requires manual reconciliation' })
+        }
+        return res.json({ RspCode: '02', Message: 'Already closed' })
       }
 
       const success =
@@ -636,22 +653,22 @@ export function createTechnicianWalletCallbackRouter(
         success &&
         params.vnp_TransactionNo
       ) {
-        await repository.settle(
+        const applied = await repository.settle(
           id,
           'VNPAY',
           String(params.vnp_TransactionNo),
         )
 
         return res.json({
-          RspCode: '00',
-          Message: 'Confirm success',
+          RspCode: applied ? '00' : '99',
+          Message: applied ? 'Confirm success' : 'Payment requires manual reconciliation',
         })
       }
 
       // Close only definitively unsuccessful signed results.
       if (
         params.vnp_ResponseCode !== '00' &&
-        params.vnp_TransactionStatus !== '00'
+        params.vnp_TransactionStatus === '02'
       ) {
         await repository.failVerified(
           id,
@@ -770,6 +787,7 @@ export function createTechnicianWalletCallbackRouter(
         'ZALOPAY',
         String(parsed.zp_trans_id),
       )
+      if (!success) console.error('Verified ZaloPay success not applied; manual reconciliation required', { id })
 
       return res.json({
         return_code: success ? 1 : 0,

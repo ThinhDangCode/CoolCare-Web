@@ -115,7 +115,9 @@ export class InvoiceRepository {
              FROM booking_unit_services bus
              JOIN booking_units bu ON bu.id = bus.booking_unit_id
              JOIN services s ON s.id = bus.service_id
-            WHERE bu.booking_id = $2`,
+            WHERE bu.booking_id = $2
+              AND NOT EXISTS (SELECT 1 FROM quotations q
+                WHERE q.booking_id = $2 AND q.status = 'ACCEPTED')`,
           [invoice.id, payment.bookingId]
         )
       }
