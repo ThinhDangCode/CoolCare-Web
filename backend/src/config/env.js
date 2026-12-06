@@ -16,6 +16,11 @@ export const env = Object.freeze({
   weeklySettlementsEnabled: asBoolean(process.env.WEEKLY_SETTLEMENTS_ENABLED, true),
   fptAiApiKey: process.env.FPT_AI_API_KEY?.trim() ?? '',
   identityImageHosts: (process.env.IDENTITY_IMAGE_ALLOWED_HOSTS ?? 'res.cloudinary.com').split(',').map(value => value.trim().toLowerCase()).filter(Boolean),
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim() || 'da36bkpx5',
+    apiKey: process.env.CLOUDINARY_API_KEY?.trim() ?? '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET?.trim() ?? '',
+  },
   database: {
     host: process.env.DB_HOST ?? '127.0.0.1',
     port: asPositiveNumber(process.env.DB_PORT, 5432),

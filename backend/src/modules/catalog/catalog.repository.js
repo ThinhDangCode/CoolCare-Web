@@ -5,11 +5,14 @@ import { writeAdminAudit as writeManagementAudit } from '../audit/admin-audit.js
 import { resources } from './catalog.validation.js'
 import { listSkills } from './skill.repository.js'
 import { searchPattern, searchSql } from '../../search.js'
+import { enqueueReplacedAsset, processReplacedAsset } from '../cloudinary/cloudinary-assets.js'
 
 export class CatalogRepository {
-  constructor({ transaction = withTransaction, audit = writeManagementAudit } = {}) {
+  constructor({ transaction = withTransaction, audit = writeManagementAudit,
+    cleanup = processReplacedAsset } = {}) {
     this.transaction = transaction
     this.audit = audit
+    this.cleanup = cleanup
   }
 
   async list(kind, filters, mobile = false) {
@@ -462,6 +465,8 @@ export class CatalogRepository {
           ).rows[0]
         }
 
+        if (kind === 'categories')
+          await enqueueReplacedAsset(client, before?.image_url, after.image_url)
         return after
       })
 
@@ -479,6 +484,9 @@ export class CatalogRepository {
         before,
         after: result,
       })
+
+      if (kind === 'categories' && action !== 'TRASH' && action !== 'RESTORE')
+        await this.cleanup(before?.image_url, result.image_url)
 
       return result
     } catch (error) {

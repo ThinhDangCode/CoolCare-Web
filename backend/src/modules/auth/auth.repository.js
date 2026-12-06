@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { pool, withTransaction } from '../../config/database.js'
 import { AppError } from '../../utils.js'
 import { remainingPointsSql } from '../technicians/technician.points.js'
+import { enqueueReplacedAsset, processReplacedAsset } from '../cloudinary/cloudinary-assets.js'
 
 const userSelect = `
   SELECT u.id,
@@ -91,10 +92,17 @@ export class AuthRepository {
   }
 
   async updateAvatar(userId, avatarUrl) {
-    await pool.query(
-      'UPDATE users SET avatar_url = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
-      [avatarUrl, userId]
-    )
+    const previousAvatarUrl = await withTransaction(async (client) => {
+      const previous = await client.query('SELECT avatar_url FROM users WHERE id=$1 FOR UPDATE', [userId])
+      if (!previous.rows.length) throw new AppError(404, 'PROFILE_NOT_FOUND', 'Không tìm thấy hồ sơ.')
+      await client.query(
+        'UPDATE users SET avatar_url = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+        [avatarUrl, userId]
+      )
+      await enqueueReplacedAsset(client, previous.rows[0].avatar_url, avatarUrl)
+      return previous.rows[0].avatar_url
+    })
+    await processReplacedAsset(previousAvatarUrl, avatarUrl)
     return this.findUserById(userId)
   }
 

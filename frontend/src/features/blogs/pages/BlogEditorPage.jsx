@@ -65,8 +65,13 @@ export function BlogEditorPage() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(editing)
   const [uploading, setUploading] = useState(false)
+  const [coverFile, setCoverFile] = useState(null)
+  const [coverPreview, setCoverPreview] = useState('')
   const [preview, setPreview] = useState(false)
   const contentRef = useRef(null)
+  useEffect(() => () => {
+    if (coverPreview) URL.revokeObjectURL(coverPreview)
+  }, [coverPreview])
   useEffect(() => {
     if (!editing) return
     adminRequest(`/blogs/${id}`, token)
@@ -104,19 +109,17 @@ export function BlogEditorPage() {
       input.setSelectionRange(start + before.length, start + before.length + selected.length)
     })
   }
-  async function upload(event) {
+  function upload(event) {
     const file = event.target.files?.[0]
+    event.target.value = ''
     if (!file) return
-    setUploading(true)
     setError('')
-    try {
-      change('thumbnail_url', await uploadProfilePhoto(file))
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setUploading(false)
-      event.target.value = ''
-    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+      return setError('Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.')
+    if (file.size > 5 * 1024 * 1024)
+      return setError('Ảnh không được vượt quá 5 MB.')
+    setCoverFile(file)
+    setCoverPreview(URL.createObjectURL(file))
   }
   async function save(event) {
     event.preventDefault()
@@ -133,6 +136,14 @@ export function BlogEditorPage() {
       status: form.status,
     }
     try {
+      if (coverFile) {
+        setUploading(true)
+        editableFields.thumbnail_url = await uploadProfilePhoto(coverFile, 'coolcare/blog-covers')
+        setForm((current) => ({ ...current, thumbnail_url: editableFields.thumbnail_url }))
+        setCoverFile(null)
+        setCoverPreview('')
+        setUploading(false)
+      }
       await adminRequest(editing ? `/blogs/${id}` : '/blogs', token, {
         method: editing ? 'PATCH' : 'POST',
         body: editableFields,
@@ -143,6 +154,7 @@ export function BlogEditorPage() {
       setErrors(err.details || {})
       if (err.status === 401) logout()
     } finally {
+      setUploading(false)
       setBusy(false)
     }
   }
@@ -187,13 +199,15 @@ export function BlogEditorPage() {
             <label>
               {t('Featured Cover Image')}
               <div
-                className={`blog-cover-upload ${form.thumbnail_url ? 'has-image' : ''}`}
+                className={`blog-cover-upload ${coverPreview || form.thumbnail_url ? 'has-image' : ''}`}
                 style={
-                  form.thumbnail_url ? { backgroundImage: `url(${form.thumbnail_url})` } : undefined
+                  coverPreview || form.thumbnail_url
+                    ? { backgroundImage: `url(${coverPreview || form.thumbnail_url})` }
+                    : undefined
                 }
               >
                 <input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} />
-                {!form.thumbnail_url && (
+                {!coverPreview && !form.thumbnail_url && (
                   <span className="blog-upload-icon">
                     <UploadIcon />
                   </span>
@@ -201,13 +215,23 @@ export function BlogEditorPage() {
                 <strong>
                   {uploading
                     ? t('Uploading…')
-                    : form.thumbnail_url
+                    : coverPreview || form.thumbnail_url
                       ? t('Click to replace cover image')
                       : t('Click to upload or drag and drop here')}
                 </strong>
                 <small>{t('Recommended dimensions: 1200 × 630px · JPG, PNG or WEBP')}</small>
               </div>
             </label>
+            {(coverPreview || form.thumbnail_url) && (
+              <button type="button" className="blog-cover-remove" disabled={busy || uploading}
+                onClick={() => {
+                  setCoverFile(null)
+                  setCoverPreview('')
+                  change('thumbnail_url', '')
+                }}>
+                {t('Remove image')}
+              </button>
+            )}
             <label>
               {t('Article Title *')}
               <input
