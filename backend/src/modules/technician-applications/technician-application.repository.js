@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { pool, withTransaction } from '../../config/database.js'
 import { AppError } from '../../utils.js'
 import { serviceCity, serviceWards } from '../technicians/technician.areas.js'
+import { enqueueReplacedAsset, processReplacedAsset } from '../cloudinary/cloudinary-assets.js'
 
 const profileSelect = `
   SELECT tp.id, tp.identity_number, tp.identity_front_url, tp.identity_back_url,
@@ -58,8 +59,9 @@ export class TechnicianApplicationRepository {
   }
 
   async submit(userId, input) {
+    let previousIdentity = null
     try {
-      return await withTransaction(async (client) => {
+      const result = await withTransaction(async (client) => {
         const userResult = await client.query(
           `SELECT u.id, u.status, r.code AS role
            FROM users u JOIN roles r ON r.id=u.role_id
@@ -82,6 +84,10 @@ export class TechnicianApplicationRepository {
         const existing = existingResult.rows[0]
         if (existing?.verification_status === 'PENDING') throw conflict('APPLICATION_PENDING', 'Hồ sơ kỹ thuật viên đang chờ quản trị viên xét duyệt.')
         if (existing?.verification_status === 'VERIFIED') throw conflict('TECHNICIAN_ALREADY_VERIFIED', 'Tài khoản đã được xác minh là kỹ thuật viên.')
+        previousIdentity = existing && {
+          front: existing.identity_front_url,
+          back: existing.identity_back_url,
+        }
 
         const technicianId = existing?.id ?? randomUUID()
         if (existing) {
@@ -162,8 +168,13 @@ export class TechnicianApplicationRepository {
               certificate.issued_by, certificate.issued_date, certificate.expiry_date, certificate.document_url]
           )
         }
+        await enqueueReplacedAsset(client, existing?.identity_front_url, input.identity_front_url)
+        await enqueueReplacedAsset(client, existing?.identity_back_url, input.identity_back_url)
         return { id: technicianId, verification_status: 'PENDING', submitted_at: new Date().toISOString() }
       })
+      await processReplacedAsset(previousIdentity?.front, input.identity_front_url)
+      await processReplacedAsset(previousIdentity?.back, input.identity_back_url)
+      return result
     } catch (error) {
       if (error?.code === '23505') throw conflict('DUPLICATE_APPLICATION_DATA', 'CCCD, kỹ năng hoặc khu vực đã bị trùng trong hồ sơ.')
       throw error

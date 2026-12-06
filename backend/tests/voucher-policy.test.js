@@ -47,20 +47,25 @@ test('actual discount cannot exceed the booking commission or the cap', () => {
 
 test('repository caps a new voucher even when the API omits its cap', async () => {
   let inserted
+  const now = Date.now()
+  const currentVoucher = voucher({
+    start_at: new Date(now + 60_000).toISOString(),
+    end_at: new Date(now + 86_400_000).toISOString(),
+  })
   const repository = new VoucherRepository({
     transaction: async (callback) => callback({
       query: async (sql, values = []) => {
         if (sql.startsWith('SELECT id FROM vouchers')) return { rowCount: 0 }
         if (sql.startsWith('INSERT INTO vouchers')) {
           inserted = { sql, values }
-          return { rows: [{ id: 'voucher-id', ...voucher(), maximum_discount: 50_000 }] }
+          return { rows: [{ id: 'voucher-id', ...currentVoucher, maximum_discount: 50_000 }] }
         }
         return { rows: [] }
       },
     }),
     audit: () => {},
   })
-  await repository.save(null, validateVoucherInput(voucher({ maximum_discount: null })), 'admin-id', 'CREATE_VOUCHER')
+  await repository.save(null, validateVoucherInput({ ...currentVoucher, maximum_discount: null }), 'admin-id', 'CREATE_VOUCHER')
   const capIndex = inserted.sql.match(/INSERT INTO vouchers\(([^)]+)\)/)[1].split(',').indexOf('maximum_discount')
   assert.equal(inserted.values[capIndex], 50_000)
 })

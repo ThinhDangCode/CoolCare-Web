@@ -2,12 +2,15 @@ import { withTransaction } from '../../config/database.js'
 import { AppError } from '../../utils.js'
 import { writeAdminAudit } from '../audit/admin-audit.js'
 import { searchPattern, searchSql } from '../../search.js'
+import { enqueueReplacedAsset, processReplacedAsset } from '../cloudinary/cloudinary-assets.js'
 
 
 export class BlogRepository {
-  constructor({ transaction = withTransaction, audit = writeAdminAudit } = {}) {
+  constructor({ transaction = withTransaction, audit = writeAdminAudit,
+    cleanup = processReplacedAsset } = {}) {
     this.transaction = transaction
     this.audit = audit
+    this.cleanup = cleanup
   }
 
   async listPublished({ page, limit, search }) {
@@ -139,10 +142,12 @@ export class BlogRepository {
                 [actorId, ...values]
               )
             ).rows[0]
+        await enqueueReplacedAsset(client, before?.thumbnail_url, after.thumbnail_url)
         auditEvent = { actorId, action, entityType: 'BLOG', entityId: after.id, before, after }
         return after
       })
       this.audit(auditEvent)
+      await this.cleanup(auditEvent.before?.thumbnail_url, row.thumbnail_url)
       return row
     } catch (error) {
       if (error.code === '23505')

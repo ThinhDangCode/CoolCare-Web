@@ -13,10 +13,12 @@ import { startBookingPaymentExpiryWorker } from './modules/payments/payment-expi
 import { startTopupExpiryWorker } from './modules/technician-wallet/topup-expiry.worker.js'
 import { startStripeWithdrawalRecoveryWorker } from './modules/stripe-withdrawals/routes.js'
 import { startMaintenanceReminderWorker } from './modules/maintenance-reminders/maintenance-reminder.worker.js'
+import { ensureCloudinaryDeletionQueue, startCloudinaryDeletionWorker } from './modules/cloudinary/cloudinary-assets.js'
 
 async function start() {
   validateRuntimeEnv()
   await verifyDatabaseConnection()
+  await ensureCloudinaryDeletionQueue()
 
   await reconcileExpiredRequests()
   await warnLateArrivals()
@@ -31,6 +33,7 @@ async function start() {
   const stopTopupExpiry = startTopupExpiryWorker()
   const stopWithdrawalRecovery = startStripeWithdrawalRecoveryWorker()
   const stopMaintenanceReminders = startMaintenanceReminderWorker()
+  const stopCloudinaryDeletions = startCloudinaryDeletionWorker()
   const stopWeeklySettlements = env.weeklySettlementsEnabled ? startWeeklySettlementWorker() : null
   const httpServer = createServer(app)
   const io = new Server(httpServer, {
@@ -57,6 +60,7 @@ async function start() {
     stopTopupExpiry()
     stopWithdrawalRecovery()
     stopMaintenanceReminders()
+    stopCloudinaryDeletions()
     const settlementsStopped = stopWeeklySettlements?.()
     console.info(`${signal} received. Closing CoolCare API...`)
     server.close(async () => {
