@@ -44,7 +44,13 @@ test('Admin transfer changes only account phones and records evidence', async ()
     sql.includes('INSERT INTO phone_transfer_audit') && values[4] === input.reason))
 })
 
-test('Unverified admin request is rejected', () => {
-  assert.throws(() => validatePhoneTransfer({ ...input, verifiedOwnership: false }),
-    { code: 'VALIDATION_ERROR' })
+test('Missing business confirmations report each required step', () => {
+  assert.throws(() => validatePhoneTransfer({
+    ...input, verifiedOwnership: false, previousOwnerNotified: false,
+  }), (error) => {
+    assert.equal(error.code, 'VALIDATION_ERROR')
+    assert.match(error.details.verifiedOwnership, /quyền sử dụng số/)
+    assert.match(error.details.previousOwnerNotified, /thông báo cho chủ tài khoản cũ/)
+    return true
+  })
 })

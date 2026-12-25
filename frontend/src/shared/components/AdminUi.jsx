@@ -342,6 +342,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  cancelLabel = 'Cancel',
   danger,
   busy,
   onCancel,
@@ -358,8 +359,8 @@ export function ConfirmDialog({
         <h2>{title}</h2>
         <div className="figma-confirm-copy">{children}</div>
         <footer>
-          <button disabled={busy} onClick={onCancel}>
-            Cancel
+            <button disabled={busy} onClick={onCancel}>
+              {cancelLabel}
           </button>
           <button disabled={busy} className={danger ? 'danger' : 'primary'} onClick={onConfirm}>
             {busy ? 'Processing…' : confirmLabel}

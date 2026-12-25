@@ -37,6 +37,7 @@ export function UsersPage() {
   const [transferReason, setTransferReason] = useState('')
   const [ownershipVerified, setOwnershipVerified] = useState(false)
   const [previousOwnerNotified, setPreviousOwnerNotified] = useState(false)
+  const [transferErrors, setTransferErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const noticeHover = useAutoDismiss(notice, setNotice)
@@ -130,6 +131,22 @@ export function UsersPage() {
     }
   }
   async function transferPhone() {
+    const issues = {
+      targetEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail.trim())
+        ? '' : t('Enter a valid receiving account email.'),
+      reason: transferReason.trim().length >= 20 && transferReason.trim().length <= 1000
+        ? '' : t('Describe how ownership was verified (20–1000 characters).'),
+      verifiedOwnership: ownershipVerified
+        ? '' : t('Confirm that you verified the recipient controls this phone number.'),
+      previousOwnerNotified: previousOwnerNotified
+        ? '' : t('Confirm that you notified the previous account owner.'),
+    }
+    if (Object.values(issues).some(Boolean)) {
+      setTransferErrors(issues)
+      setError('')
+      return
+    }
+    setTransferErrors({})
     setBusy(true)
     setError('')
     try {
@@ -148,7 +165,22 @@ export function UsersPage() {
       setLoading(true)
       setRefresh((value) => value + 1)
     } catch (err) {
-      setError(err.message)
+      if (Object.keys(err.details ?? {}).length) {
+        const messages = {
+          targetEmail: t('Enter a valid receiving account email.'),
+          reason: t('Describe how ownership was verified (20–1000 characters).'),
+          verifiedOwnership: t('Confirm that you verified the recipient controls this phone number.'),
+          previousOwnerNotified: t('Confirm that you notified the previous account owner.'),
+        }
+        setTransferErrors(Object.fromEntries(
+          Object.entries(err.details).map(([field, message]) => [field, messages[field] ?? message])
+        ))
+        setError(Object.entries(err.details)
+          .filter(([field]) => !messages[field])
+          .map(([, message]) => message).join(' '))
+      } else {
+        setError(err.message)
+      }
       if (err.status === 401) logout()
     } finally {
       setBusy(false)
@@ -254,7 +286,7 @@ export function UsersPage() {
             <tbody>
               <TableState
                 loading={loading}
-                error={error && !target ? error : ''}
+                error={error && !target && !phoneTarget ? error : ''}
                 empty={!data.items.length}
                 colSpan={7}
                 retry={() => {
@@ -306,6 +338,7 @@ export function UsersPage() {
                                   setTransferReason('')
                                   setOwnershipVerified(false)
                                   setPreviousOwnerNotified(false)
+                                  setTransferErrors({})
                                   setError('')
                                 }}>
                                   {t('Transfer phone number')}
@@ -369,27 +402,46 @@ export function UsersPage() {
       {phoneTarget && (
         <ConfirmDialog title={t('Transfer phone number')}
           confirmLabel={t('Confirm transfer')} busy={busy}
-          onCancel={() => { setPhoneTarget(null); setError('') }}
+          cancelLabel={t('Cancel')}
+          onCancel={() => { setPhoneTarget(null); setError(''); setTransferErrors({}) }}
           onConfirm={transferPhone}>
           <div className="figma-phone-transfer-form">
             <p>{t('Previous account')}: <strong>{phoneTarget.email}</strong> ({phoneTarget.phone})</p>
             <label>{t('New account email')}
-              <input type="email" value={targetEmail} onChange={(event) => setTargetEmail(event.target.value)} />
+              <input type="email" value={targetEmail} aria-invalid={Boolean(transferErrors.targetEmail)}
+                onChange={(event) => {
+                  setTargetEmail(event.target.value)
+                  setTransferErrors((current) => ({ ...current, targetEmail: '' }))
+                }} />
             </label>
+            {transferErrors.targetEmail && <span className="figma-inline-error" role="alert">{transferErrors.targetEmail}</span>}
             <label>{t('Verification reason and evidence')}
-              <textarea rows={3} value={transferReason}
-                onChange={(event) => setTransferReason(event.target.value)} />
+              <textarea rows={3} value={transferReason} aria-invalid={Boolean(transferErrors.reason)}
+                onChange={(event) => {
+                  setTransferReason(event.target.value)
+                  setTransferErrors((current) => ({ ...current, reason: '' }))
+                }} />
             </label>
+            <small>{t('An inactive old account alone is not proof. Record how the recipient’s right to use the number was verified.')}</small>
+            {transferErrors.reason && <span className="figma-inline-error" role="alert">{transferErrors.reason}</span>}
             <label className="figma-phone-transfer-check">
-              <input type="checkbox" checked={ownershipVerified}
-                onChange={(event) => setOwnershipVerified(event.target.checked)} />
+              <input type="checkbox" checked={ownershipVerified} aria-invalid={Boolean(transferErrors.verifiedOwnership)}
+                onChange={(event) => {
+                  setOwnershipVerified(event.target.checked)
+                  setTransferErrors((current) => ({ ...current, verifiedOwnership: '' }))
+                }} />
               {t('I verified the new owner controls this number.')}
             </label>
+            {transferErrors.verifiedOwnership && <span className="figma-inline-error" role="alert">{transferErrors.verifiedOwnership}</span>}
             <label className="figma-phone-transfer-check">
-              <input type="checkbox" checked={previousOwnerNotified}
-                onChange={(event) => setPreviousOwnerNotified(event.target.checked)} />
+              <input type="checkbox" checked={previousOwnerNotified} aria-invalid={Boolean(transferErrors.previousOwnerNotified)}
+                onChange={(event) => {
+                  setPreviousOwnerNotified(event.target.checked)
+                  setTransferErrors((current) => ({ ...current, previousOwnerNotified: '' }))
+                }} />
               {t('I notified the previous account owner.')}
             </label>
+            {transferErrors.previousOwnerNotified && <span className="figma-inline-error" role="alert">{transferErrors.previousOwnerNotified}</span>}
             <p>{t('Saved address and booking contact numbers stay unchanged. Check any current bookings separately.')}</p>
             {error && <span className="figma-inline-error">{error}</span>}
           </div>

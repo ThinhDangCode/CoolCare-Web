@@ -305,6 +305,10 @@
   display: grid;
   gap: 4px;
 }
+.figma-phone-transfer-form small {
+  color: #64748b;
+  line-height: 1.45;
+}
 .figma-phone-transfer-form input[type="email"],
 .figma-phone-transfer-form textarea {
   width: 100%;
@@ -312,6 +316,14 @@
   padding: 8px;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
+}
+.figma-phone-transfer-form [aria-invalid='true'] {
+  border-color: #e11d48;
+}
+.figma-phone-transfer-form .figma-inline-error {
+  margin-top: -6px;
+  font-size: 11px;
+  line-height: 1.4;
 }
 .figma-phone-transfer-check {
   display: flex;
