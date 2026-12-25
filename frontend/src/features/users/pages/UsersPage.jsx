@@ -6,7 +6,7 @@ import {
   CheckIcon,
   CloseIcon,
   ConfirmDialog,
-  LockIcon,
+  MoreIcon,
   PageHeader,
   Pagination,
   SearchIcon,
@@ -31,6 +31,7 @@ export function UsersPage() {
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [target, setTarget] = useState(null)
+  const [openActionId, setOpenActionId] = useState(null)
   const [phoneTarget, setPhoneTarget] = useState(null)
   const [targetEmail, setTargetEmail] = useState('')
   const [transferReason, setTransferReason] = useState('')
@@ -39,6 +40,25 @@ export function UsersPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const noticeHover = useAutoDismiss(notice, setNotice)
+  useEffect(() => {
+    if (!openActionId) return undefined
+    const closeOutside = (event) => {
+      if (!event.target?.closest?.('.figma-user-action')) setOpenActionId(null)
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.target?.closest?.('.figma-user-action')
+          ?.querySelector('.figma-user-action-trigger')?.focus()
+        setOpenActionId(null)
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [openActionId])
   useEffect(() => {
     const id = setTimeout(() => {
       setKeyword(search.trim())
@@ -266,27 +286,41 @@ export function UsersPage() {
                       </span>
                     </td>
                     <td>
-                      {row.phone && row.role !== 'ADMIN' && (
-                        <button type="button" className="figma-phone-transfer"
-                          onClick={() => {
-                            setPhoneTarget(row)
-                            setTargetEmail('')
-                            setTransferReason('')
-                            setOwnershipVerified(false)
-                            setPreviousOwnerNotified(false)
-                            setError('')
-                          }}>
-                          {t('Transfer phone')}
-                        </button>
+                      {row.id === user?.id ? '—' : (
+                        <div className="figma-user-action">
+                          <button type="button" className="figma-user-action-trigger"
+                            aria-label={`${t('Account actions')}: ${row.full_name}`}
+                            title={t('Account actions')}
+                            aria-haspopup="menu" aria-expanded={openActionId === row.id}
+                            onClick={() => setOpenActionId(openActionId === row.id ? null : row.id)}>
+                            <MoreIcon />
+                          </button>
+                          {openActionId === row.id && (
+                            <div className={`figma-user-action-menu ${index >= data.items.length - 2 ? 'open-up' : ''}`}
+                              role="menu">
+                              {row.phone && row.role !== 'ADMIN' && (
+                                <button type="button" role="menuitem" onClick={() => {
+                                  setOpenActionId(null)
+                                  setPhoneTarget(row)
+                                  setTargetEmail('')
+                                  setTransferReason('')
+                                  setOwnershipVerified(false)
+                                  setPreviousOwnerNotified(false)
+                                  setError('')
+                                }}>
+                                  {t('Transfer phone number')}
+                                </button>
+                              )}
+                              <button type="button" role="menuitem" onClick={() => {
+                                setOpenActionId(null)
+                                setTarget(row)
+                              }}>
+                                {t(row.status === 'LOCKED' ? 'Unlock account' : 'Lock account')}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       )}
-                      <button
-                        className="figma-lock"
-                        disabled={row.id === user?.id}
-                        title={row.status === 'LOCKED' ? 'Unlock account' : 'Lock account'}
-                        onClick={() => setTarget(row)}
-                      >
-                        <LockIcon open={row.status === 'LOCKED'} />
-                      </button>
                     </td>
                   </tr>
                 ))}
