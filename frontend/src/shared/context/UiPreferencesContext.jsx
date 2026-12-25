@@ -457,8 +457,8 @@ const messages = {
     'Verification reason and evidence': 'Lý do và bằng chứng xác minh',
     'I verified the new owner controls this number.': 'Tôi đã xác minh người nhận đang sử dụng số điện thoại này.',
     'I notified the previous account owner.': 'Tôi đã thông báo cho chủ tài khoản cũ.',
-    'Saved addresses using this number will be removed. Completed booking contact details remain in history.':
-      'Địa chỉ đã lưu dùng số này sẽ bị xóa. Thông tin liên hệ trong lịch đặt đã hoàn thành vẫn được giữ lại.',
+    'Saved address and booking contact numbers stay unchanged. Check any current bookings separately.':
+      'Số liên hệ ở địa chỉ đã lưu và lịch đặt không thay đổi. Hãy kiểm tra riêng các lịch đặt đang xử lý.',
     'Phone transferred successfully.': 'Đã chuyển số điện thoại thành công.',
     'Search by number, name, email, phone...': 'Tìm theo STT, tên, email, số điện thoại...',
     Show: 'Hiển thị',

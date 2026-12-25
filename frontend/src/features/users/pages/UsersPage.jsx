@@ -356,7 +356,7 @@ export function UsersPage() {
                 onChange={(event) => setPreviousOwnerNotified(event.target.checked)} />
               {t('I notified the previous account owner.')}
             </label>
-            <p>{t('Saved addresses using this number will be removed. Completed booking contact details remain in history.')}</p>
+            <p>{t('Saved address and booking contact numbers stay unchanged. Check any current bookings separately.')}</p>
             {error && <span className="figma-inline-error">{error}</span>}
           </div>
         </ConfirmDialog>
