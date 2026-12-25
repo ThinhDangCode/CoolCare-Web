@@ -7,5 +7,6 @@ export function createUserRouter(controller) {
   router.use(authenticate, requireRole('ADMIN'))
   router.get('/', asyncHandler(controller.list))
   router.patch('/:id/status', asyncHandler(controller.changeStatus))
+  router.post('/:id/transfer-phone', asyncHandler(controller.transferPhone))
   return router
 }

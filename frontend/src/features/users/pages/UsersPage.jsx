@@ -31,6 +31,11 @@ export function UsersPage() {
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [target, setTarget] = useState(null)
+  const [phoneTarget, setPhoneTarget] = useState(null)
+  const [targetEmail, setTargetEmail] = useState('')
+  const [transferReason, setTransferReason] = useState('')
+  const [ownershipVerified, setOwnershipVerified] = useState(false)
+  const [previousOwnerNotified, setPreviousOwnerNotified] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const noticeHover = useAutoDismiss(notice, setNotice)
@@ -95,6 +100,31 @@ export function UsersPage() {
       })
       setTarget(null)
       setNotice(next === 'LOCKED' ? 'User account locked.' : 'User account unlocked.')
+      setLoading(true)
+      setRefresh((value) => value + 1)
+    } catch (err) {
+      setError(err.message)
+      if (err.status === 401) logout()
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function transferPhone() {
+    setBusy(true)
+    setError('')
+    try {
+      await adminRequest(`/users/${phoneTarget.id}/transfer-phone`, token, {
+        method: 'POST',
+        body: {
+          expectedPhone: phoneTarget.phone,
+          targetEmail,
+          reason: transferReason,
+          verifiedOwnership: ownershipVerified,
+          previousOwnerNotified,
+        },
+      })
+      setPhoneTarget(null)
+      setNotice(t('Phone transferred successfully.'))
       setLoading(true)
       setRefresh((value) => value + 1)
     } catch (err) {
@@ -236,6 +266,19 @@ export function UsersPage() {
                       </span>
                     </td>
                     <td>
+                      {row.phone && row.role !== 'ADMIN' && (
+                        <button type="button" className="figma-phone-transfer"
+                          onClick={() => {
+                            setPhoneTarget(row)
+                            setTargetEmail('')
+                            setTransferReason('')
+                            setOwnershipVerified(false)
+                            setPreviousOwnerNotified(false)
+                            setError('')
+                          }}>
+                          {t('Transfer phone')}
+                        </button>
+                      )}
                       <button
                         className="figma-lock"
                         disabled={row.id === user?.id}
@@ -287,6 +330,35 @@ export function UsersPage() {
               : 'from signing in until an administrator unlocks the account.'}
           </p>
           {error && <span className="figma-inline-error">{error}</span>}
+        </ConfirmDialog>
+      )}
+      {phoneTarget && (
+        <ConfirmDialog title={t('Transfer phone number')}
+          confirmLabel={t('Confirm transfer')} busy={busy}
+          onCancel={() => { setPhoneTarget(null); setError('') }}
+          onConfirm={transferPhone}>
+          <div className="figma-phone-transfer-form">
+            <p>{t('Previous account')}: <strong>{phoneTarget.email}</strong> ({phoneTarget.phone})</p>
+            <label>{t('New account email')}
+              <input type="email" value={targetEmail} onChange={(event) => setTargetEmail(event.target.value)} />
+            </label>
+            <label>{t('Verification reason and evidence')}
+              <textarea rows={3} value={transferReason}
+                onChange={(event) => setTransferReason(event.target.value)} />
+            </label>
+            <label className="figma-phone-transfer-check">
+              <input type="checkbox" checked={ownershipVerified}
+                onChange={(event) => setOwnershipVerified(event.target.checked)} />
+              {t('I verified the new owner controls this number.')}
+            </label>
+            <label className="figma-phone-transfer-check">
+              <input type="checkbox" checked={previousOwnerNotified}
+                onChange={(event) => setPreviousOwnerNotified(event.target.checked)} />
+              {t('I notified the previous account owner.')}
+            </label>
+            <p>{t('Saved addresses using this number will be removed. Completed booking contact details remain in history.')}</p>
+            {error && <span className="figma-inline-error">{error}</span>}
+          </div>
         </ConfirmDialog>
       )}
     </main>

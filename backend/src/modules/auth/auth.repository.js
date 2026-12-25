@@ -78,16 +78,25 @@ export class AuthRepository {
   }
 
   async updateProfile(userId, { fullName, phone, dateOfBirth, gender }) {
-    await withTransaction(async (client) => {
-      await client.query(
-        'UPDATE users SET full_name = $1, phone = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3',
-        [fullName, phone, userId]
-      )
-      await client.query(
-        'UPDATE customer_profiles SET date_of_birth = $1, gender = $2, updated_at = CURRENT_TIMESTAMP WHERE user_id = $3',
-        [dateOfBirth, gender, userId]
-      )
-    })
+    try {
+      await withTransaction(async (client) => {
+        await client.query(
+          `UPDATE users SET full_name=$1,phone=$2,
+             phone_verified_at=CASE WHEN phone IS DISTINCT FROM $2::varchar THEN NULL ELSE phone_verified_at END,
+             updated_at=CURRENT_TIMESTAMP WHERE id=$3`,
+          [fullName, phone, userId]
+        )
+        await client.query(
+          'UPDATE customer_profiles SET date_of_birth = $1, gender = $2, updated_at = CURRENT_TIMESTAMP WHERE user_id = $3',
+          [dateOfBirth, gender, userId]
+        )
+      })
+    } catch (error) {
+      if (error?.code === '23505')
+        throw new AppError(409, 'PHONE_ALREADY_IN_USE',
+          'Số điện thoại đã được liên kết với tài khoản khác. Vui lòng liên hệ coolcare274@gmail.com để được hỗ trợ xác minh.')
+      throw error
+    }
     return this.findUserById(userId)
   }
 

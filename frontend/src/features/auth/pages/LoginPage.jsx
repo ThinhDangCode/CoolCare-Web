@@ -255,7 +255,7 @@ export function LoginPage() {
 
         <footer>
           {t('Need help?')}{' '}
-          <a href="mailto:support@coolcare.vn">{t('Contact technical support')}</a>
+          <a href="mailto:coolcare274@gmail.com">{t('Contact technical support')}</a>
         </footer>
       </section>
     </main>

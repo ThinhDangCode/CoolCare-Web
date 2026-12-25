@@ -245,6 +245,36 @@
   opacity: 0.25;
   cursor: not-allowed;
 }
+.figma-phone-transfer {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: #0f766e;
+  background: transparent;
+  cursor: pointer;
+  margin-right: 6px;
+}
+.figma-phone-transfer-form {
+  display: grid;
+  gap: 10px;
+}
+.figma-phone-transfer-form label:not(.figma-phone-transfer-check) {
+  display: grid;
+  gap: 4px;
+}
+.figma-phone-transfer-form input[type="email"],
+.figma-phone-transfer-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+.figma-phone-transfer-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
 .figma-pagination {
   display: flex;
   align-items: center;
