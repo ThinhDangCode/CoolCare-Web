@@ -146,7 +146,11 @@ function card(c, { title, y, lines, minHeight }) {
 }
 
 function drawLeftColumn(c, invoice) {
-  const provider = invoice.provider
+  const provider = {
+    ...invoice.provider,
+    address: 'Cái Răng, Cần Thơ, Việt Nam',
+    hotline: '0xxxxxxxx',
+  }
   let y = 494
   y = card(c, {
     title: 'ĐƠN VỊ CUNG CẤP',
