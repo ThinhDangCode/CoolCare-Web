@@ -1,4 +1,4 @@
-import { validateUserId, validateUserListQuery, validateUserStatus } from './user.validation.js'
+import { validatePhoneTransfer, validateUserId, validateUserListQuery, validateUserStatus } from './user.validation.js'
 
 export class UserController {
   constructor(service) {
@@ -14,4 +14,9 @@ export class UserController {
         request.auth.userId
       ),
     })
+  transferPhone = async (request, response) =>
+    response.json({ data: await this.service.transferPhone(
+      validateUserId(request.params.id), request.auth.userId,
+      validatePhoneTransfer(request.body)
+    ) })
 }

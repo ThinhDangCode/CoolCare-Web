@@ -1,4 +1,4 @@
-import { AppError, requireValidBody } from '../../utils.js'
+import { AppError, isValidVietnamesePhone, requireValidBody } from '../../utils.js'
 
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
@@ -42,4 +42,23 @@ export function validateUserStatus(body) {
       status: 'Trạng thái không hợp lệ.',
     })
   return body.status
+}
+
+export function validatePhoneTransfer(body = {}) {
+  const targetEmail = typeof body.targetEmail === 'string' ? body.targetEmail.trim().toLowerCase() : ''
+  const expectedPhone = typeof body.expectedPhone === 'string' ? body.expectedPhone.trim() : ''
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+  requireValidBody({
+    targetEmail: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail) || targetEmail.length > 254
+      ? 'Email tài khoản nhận không hợp lệ.' : null,
+    expectedPhone: !isValidVietnamesePhone(expectedPhone)
+      ? 'Số điện thoại cần chuyển không hợp lệ.' : null,
+    reason: reason.length < 20 || reason.length > 1000
+      ? 'Lý do xác minh cần từ 20 đến 1000 ký tự.' : null,
+    verifiedOwnership: body.verifiedOwnership !== true
+      ? 'Admin cần xác nhận đã kiểm tra quyền sử dụng số của người nhận.' : null,
+    previousOwnerNotified: body.previousOwnerNotified !== true
+      ? 'Admin cần xác nhận đã thông báo cho chủ tài khoản cũ.' : null,
+  })
+  return { targetEmail, expectedPhone, reason }
 }

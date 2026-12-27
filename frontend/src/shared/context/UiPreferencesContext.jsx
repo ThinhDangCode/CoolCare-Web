@@ -449,6 +449,29 @@ const messages = {
     Upcoming: 'Sắp diễn ra',
     Expired: 'Đã hết hạn',
     'users total': 'người dùng',
+    'Transfer phone': 'Chuyển số',
+    'Account actions': 'Thao tác tài khoản',
+    'Lock account': 'Khóa tài khoản',
+    'Unlock account': 'Mở khóa tài khoản',
+    'Transfer phone number': 'Chuyển số điện thoại',
+    'Confirm transfer': 'Xác nhận chuyển số',
+    'Previous account': 'Tài khoản cũ',
+    'New account email': 'Email tài khoản nhận',
+    'Verification reason and evidence': 'Lý do và bằng chứng xác minh',
+    'I verified the new owner controls this number.': 'Tôi đã kiểm tra bằng chứng người nhận có quyền sử dụng số điện thoại này.',
+    'I notified the previous account owner.': 'Tôi đã thông báo cho chủ tài khoản cũ.',
+    'Saved address and booking contact numbers stay unchanged. Check any current bookings separately.':
+      'Số liên hệ ở địa chỉ đã lưu và lịch đặt không thay đổi. Hãy kiểm tra riêng các lịch đặt đang xử lý.',
+    'Phone transferred successfully.': 'Đã chuyển số điện thoại thành công.',
+    'Enter a valid receiving account email.': 'Vui lòng nhập email hợp lệ của tài khoản nhận.',
+    'Describe how ownership was verified (20–1000 characters).':
+      'Vui lòng ghi cách xác minh quyền sử dụng số điện thoại (20–1000 ký tự).',
+    'An inactive old account alone is not proof. Record how the recipient’s right to use the number was verified.':
+      'Tài khoản cũ không hoạt động chưa đủ làm căn cứ. Hãy ghi rõ cách xác minh quyền sử dụng số của người nhận.',
+    'Confirm that you verified the recipient controls this phone number.':
+      'Vui lòng xác nhận đã kiểm tra quyền sử dụng số điện thoại của tài khoản nhận.',
+    'Confirm that you notified the previous account owner.':
+      'Vui lòng xác nhận đã thông báo cho chủ tài khoản cũ.',
     'Search by number, name, email, phone...': 'Tìm theo STT, tên, email, số điện thoại...',
     Show: 'Hiển thị',
     rows: 'dòng',

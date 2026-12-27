@@ -2,6 +2,7 @@ import { withTransaction } from '../../config/database.js'
 import { AppError } from '../../utils.js'
 import { writeAdminAudit } from '../audit/admin-audit.js'
 import { searchPattern, searchSql } from '../../search.js'
+import { transferCustomerPhone } from './phone-transfer.js'
 
 const add = (values, value) => {
   values.push(value)
@@ -89,5 +90,9 @@ export class UserRepository {
         after: { status },
       })
     return result.row
+  }
+
+  transferPhone(id, actorId, input) {
+    return transferCustomerPhone(id, actorId, input, this.transaction)
   }
 }

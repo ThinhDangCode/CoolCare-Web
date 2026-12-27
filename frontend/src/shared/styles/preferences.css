@@ -637,7 +637,7 @@ html[data-theme='dark'] .model-inverter {
 }
 
 /* Action controls need their own contrast instead of inheriting table text. */
-html[data-theme='dark'] .figma-lock,
+html[data-theme='dark'] .figma-user-action-trigger,
 html[data-theme='dark'] .catalog-row-actions button,
 html[data-theme='dark'] .voucher-inline-actions button,
 html[data-theme='dark'] .voucher-inline-actions a,
@@ -647,7 +647,8 @@ html[data-theme='dark'] .voucher-action > button {
   border: 1px solid #38506f;
 }
 
-html[data-theme='dark'] .figma-lock:hover:not(:disabled),
+html[data-theme='dark'] .figma-user-action-trigger:hover,
+html[data-theme='dark'] .figma-user-action-trigger[aria-expanded='true'],
 html[data-theme='dark'] .catalog-row-actions button:hover:not(:disabled),
 html[data-theme='dark'] .voucher-inline-actions button:hover:not(:disabled),
 html[data-theme='dark'] .voucher-inline-actions a:hover,
@@ -664,7 +665,7 @@ html[data-theme='dark'] .voucher-inline-actions .deactivate:hover:not(:disabled)
   border-color: #e84b70;
 }
 
-html[data-theme='dark'] .figma-lock:focus-visible,
+html[data-theme='dark'] .figma-user-action-trigger:focus-visible,
 html[data-theme='dark'] .catalog-row-actions button:focus-visible,
 html[data-theme='dark'] .voucher-inline-actions button:focus-visible,
 html[data-theme='dark'] .voucher-inline-actions a:focus-visible {
@@ -672,13 +673,26 @@ html[data-theme='dark'] .voucher-inline-actions a:focus-visible {
   outline-offset: 2px;
 }
 
-html[data-theme='dark'] .figma-lock:disabled,
 html[data-theme='dark'] .catalog-row-actions button:disabled,
 html[data-theme='dark'] .voucher-inline-actions button:disabled {
   color: #607089;
   background: #101f34;
   border-color: #253a56;
   opacity: 0.6;
+}
+
+html[data-theme='dark'] .figma-user-action-menu {
+  color: #dbe7f5;
+  background: #172b46;
+  border-color: #38506f;
+}
+html[data-theme='dark'] .figma-user-action-menu button {
+  color: #dbe7f5;
+}
+html[data-theme='dark'] .figma-user-action-menu button:hover,
+html[data-theme='dark'] .figma-user-action-menu button:focus-visible {
+  color: #ff9a57;
+  background: #263e5b;
 }
 
 html[data-theme='dark'] .figma-header-actions .preference-controls button {

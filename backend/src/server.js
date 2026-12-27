@@ -14,11 +14,13 @@ import { startTopupExpiryWorker } from './modules/technician-wallet/topup-expiry
 import { startStripeWithdrawalRecoveryWorker } from './modules/stripe-withdrawals/routes.js'
 import { startMaintenanceReminderWorker } from './modules/maintenance-reminders/maintenance-reminder.worker.js'
 import { ensureCloudinaryDeletionQueue, startCloudinaryDeletionWorker } from './modules/cloudinary/cloudinary-assets.js'
+import { ensurePhoneTransferAudit } from './modules/users/phone-transfer.js'
 
 async function start() {
   validateRuntimeEnv()
   await verifyDatabaseConnection()
   await ensureCloudinaryDeletionQueue()
+  await ensurePhoneTransferAudit()
 
   await reconcileExpiredRequests()
   await warnLateArrivals()

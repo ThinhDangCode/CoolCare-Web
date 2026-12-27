@@ -225,25 +225,110 @@
 .figma-status.upcoming i {
   background: #94a3b8;
 }
-.figma-lock {
+.figma-users-table {
+  overflow: visible;
+}
+.figma-users-table th:last-child,
+.figma-users-table td:last-child {
+  width: 70px;
+  text-align: center;
+}
+.figma-user-action {
+  position: relative;
+  display: inline-flex;
+}
+.figma-user-action-trigger {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   place-items: center;
-  border: 0;
-  color: #1e293b;
-  background: transparent;
+  border: 1px solid #dbe4ee;
+  border-radius: 8px;
+  color: #475569;
+  background: #fff;
   cursor: pointer;
 }
-.figma-lock svg {
-  width: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
+.figma-user-action-trigger:hover,
+.figma-user-action-trigger[aria-expanded='true'] {
+  color: #0f766e;
+  background: #f0fdfa;
+  border-color: #99f6e4;
 }
-.figma-lock:disabled {
-  opacity: 0.25;
-  cursor: not-allowed;
+.figma-user-action-trigger:focus-visible,
+.figma-user-action-menu button:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+.figma-user-action-trigger svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.figma-user-action-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: 188px;
+  padding: 5px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 30px #0f172a24;
+  text-align: left;
+}
+.figma-user-action-menu.open-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.figma-user-action-menu button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #334155;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.figma-user-action-menu button:hover {
+  background: #f1f5f9;
+}
+.figma-phone-transfer-form {
+  display: grid;
+  gap: 10px;
+}
+.figma-phone-transfer-form label:not(.figma-phone-transfer-check) {
+  display: grid;
+  gap: 4px;
+}
+.figma-phone-transfer-form small {
+  color: #64748b;
+  line-height: 1.45;
+}
+.figma-phone-transfer-form input[type="email"],
+.figma-phone-transfer-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+.figma-phone-transfer-form [aria-invalid='true'] {
+  border-color: #e11d48;
+}
+.figma-phone-transfer-form .figma-inline-error {
+  margin-top: -6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.figma-phone-transfer-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
 }
 .figma-pagination {
   display: flex;
