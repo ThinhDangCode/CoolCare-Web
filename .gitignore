@@ -144,3 +144,16 @@ vite.config.ts.timestamp-*
 # CoolCare Stripe Connect Sandbox
 backend/data/stripe-accounts.json
 backend/storage/booking-travel-eta.json
+
+# Local report exports and office documents
+/.report*_review/
+/.report*_check/
+/.slide_review/
+/.wbs_capture/
+/codex_word/
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
